@@ -162,12 +162,16 @@ export class TickTickApi {
 
   /** Aggregate data of one project (contains its incomplete tasks). */
   async getProjectData(projectId: string): Promise<{ tasks?: TickTickTask[]; [key: string]: unknown }> {
-    return this.request('GET', '/project/' + encodeURIComponent(projectId) + '/data')
+    const data: unknown = await this.request('GET', '/project/' + encodeURIComponent(projectId) + '/data')
+    if (typeof data === 'object' && data !== null) return data as Record<string, unknown>
+    // Empty body / non-object response: treat as an empty aggregate.
+    return {}
   }
 
-  /** Completed tasks of one project. */
+  /** Completed tasks of one project (never throws on odd shapes). */
   async getCompletedTasks(projectId: string): Promise<TickTickTask[]> {
-    return this.request<TickTickTask[]>('GET', '/project/' + encodeURIComponent(projectId) + '/task/completed')
+    const data: unknown = await this.request('GET', '/project/' + encodeURIComponent(projectId) + '/task/completed')
+    return normalizeTaskList(data)
   }
 
   /** One task. */
@@ -194,6 +198,23 @@ export class TickTickApi {
   async deleteTask(projectId: string, taskId: string): Promise<void> {
     await this.request('DELETE', '/project/' + encodeURIComponent(projectId) + '/task/' + encodeURIComponent(taskId))
   }
+}
+
+/**
+ * Normalize a task-list response into an array. The TickTick open API
+ * returns a bare array, an object wrapping a `tasks`/`data` array, or an
+ * empty body (HTTP 200 with 0 bytes, observed on /task/completed for lists
+ * without completed tasks) — never assume a single shape.
+ */
+export function normalizeTaskList(data: unknown): TickTickTask[] {
+  if (Array.isArray(data)) return data as TickTickTask[]
+  if (typeof data === 'object' && data !== null) {
+    const record = data as Record<string, unknown>
+    if (Array.isArray(record.tasks)) return record.tasks as TickTickTask[]
+    if (Array.isArray(record.data)) return record.data as TickTickTask[]
+    if (Array.isArray(record.items)) return record.items as TickTickTask[]
+  }
+  return []
 }
 
 /** Pull a human-readable error snippet from an API error body. */

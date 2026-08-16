@@ -235,6 +235,37 @@ await test('401 triggers one auto-refresh then retries successfully', async () =
   }
 })
 
+await test('completed-tasks endpoint tolerates empty body and wrapped shapes', async () => {
+  const { dir } = await freshStore()
+  const mock = installFetch({
+    'https://api.dida365.com/open/v1/project|GET': () => json([{ id: 'p1', name: '工作' }, { id: 'p2', name: '生活' }]),
+    // p1 completed: HTTP 200 with an EMPTY body (the real-world case).
+    'https://api.dida365.com/open/v1/project/p1/task/completed|GET': () => ({ ok: true, status: 200, text: async () => '' }),
+    // p2 completed: object wrapping a tasks array.
+    'https://api.dida365.com/open/v1/project/p2/task/completed|GET': () => json({ tasks: [{ id: 't2', title: '买菜' }] }),
+  })
+  try {
+    const store = new mod.TickTickStore()
+    await store.patch({ clientId: 'cid', clientSecret: 'cs' })
+    await store.save({ ...(await store.load()), accessToken: 'access-1', refreshToken: 'refresh-1' })
+    const api = new mod.TickTickApi(store)
+    const flow = new mod.OAuthFlow()
+    // API layer: empty body → [], wrapped object → extracted.
+    assert.deepEqual(await api.getCompletedTasks('p1'), [])
+    assert.equal((await api.getCompletedTasks('p2')).length, 1)
+    // Tool layer: completed pull across all lists must not throw.
+    const tool = mod.ticktickTasksTool({ store, api, flow })
+    const result = await tool.execute?.({ completed: true })
+    assert.equal(result.ok, true)
+    assert.equal(result.tasks.length, 1)
+    assert.equal(result.tasks[0].title, '买菜')
+  } finally {
+    mock.restore()
+    delete process.env.DSH_TICKTICK_CONFIG
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 console.log('[task payloads]')
 await test('date/priority/project-name normalization', () => {
   const { buildTaskPayload, normalizeDate, normalizePriority } = mod

@@ -96,7 +96,7 @@ export declare class TickTickApi {
         tasks?: TickTickTask[];
         [key: string]: unknown;
     }>;
-    /** Completed tasks of one project. */
+    /** Completed tasks of one project (never throws on odd shapes). */
     getCompletedTasks(projectId: string): Promise<TickTickTask[]>;
     /** One task. */
     getTask(projectId: string, taskId: string): Promise<TickTickTask>;
@@ -111,3 +111,10 @@ export declare class TickTickApi {
     /** Delete a task. */
     deleteTask(projectId: string, taskId: string): Promise<void>;
 }
+/**
+ * Normalize a task-list response into an array. The TickTick open API
+ * returns a bare array, an object wrapping a `tasks`/`data` array, or an
+ * empty body (HTTP 200 with 0 bytes, observed on /task/completed for lists
+ * without completed tasks) — never assume a single shape.
+ */
+export declare function normalizeTaskList(data: unknown): TickTickTask[];
