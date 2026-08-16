@@ -1,0 +1,136 @@
+/**
+ * dsh-ticktick — task payload builders: date normalization, priority
+ * mapping, and project-name resolution. Pure helpers shared by the tools
+ * and the HTTP routes.
+ */
+
+import type { TickTickTask, TickTickTaskPayload } from './api.ts'
+
+/** Priority aliases accepted from the agent (TickTick numeric scale 0-5). */
+export const PRIORITY_MAP: Record<string, number> = {
+  none: 0,
+  low: 1,
+  medium: 3,
+  high: 5,
+}
+
+/** Map an input priority (number 0-5 or alias string) to a TickTick number. */
+export function normalizePriority(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string') {
+    const key = value.trim().toLowerCase()
+    if (key in PRIORITY_MAP) return PRIORITY_MAP[key]
+    const numeric = Number(key)
+    if (Number.isFinite(numeric)) return numeric
+  }
+  return undefined
+}
+
+/**
+ * Normalize a due/start date into TickTick's `yyyy-MM-dd'T'HH:mm:ssZ` shape.
+ * Accepts full ISO 8601 (with or without offset; no offset means local),
+ * or a bare `YYYY-MM-DD` (interpreted as an all-day date at local
+ * midnight). Returns '' when unparseable.
+ */
+export function normalizeDate(value: string | undefined): string {
+  if (value === undefined) return ''
+  const raw = value.trim()
+  if (raw === '') return ''
+  // Bare date: all-day, local midnight.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    const local = new Date(raw + 'T00:00:00')
+    if (Number.isNaN(local.getTime())) return ''
+    return formatTickTick(local)
+  }
+  const date = new Date(raw)
+  if (Number.isNaN(date.getTime())) return ''
+  // An explicit Z/offset is kept as-is; an offset-less ISO string is
+  // treated as local time by Date, so formatTickTick re-applies the zone.
+  return formatTickTick(date)
+}
+
+/** Format a Date into `yyyy-MM-dd'T'HH:mm:ss±HHMM` (TickTick style). */
+export function formatTickTick(date: Date): string {
+  const pad = (n: number, width = 2): string => String(n).padStart(width, '0')
+  const offsetMinutes = -date.getTimezoneOffset()
+  const sign = offsetMinutes >= 0 ? '+' : '-'
+  const abs = Math.abs(offsetMinutes)
+  const local =
+    date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate()) +
+    'T' + pad(date.getHours()) + ':' + pad(date.getMinutes()) + ':' + pad(date.getSeconds())
+  return local + sign + pad(Math.floor(abs / 60)) + pad(abs % 60)
+}
+
+/** Local IANA time zone of the host (used as the task default). */
+export function localTimeZone(): string {
+  try {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+    return zone !== undefined && zone !== '' ? zone : 'Asia/Shanghai'
+  } catch {
+    return 'Asia/Shanghai'
+  }
+}
+
+/**
+ * Build the POST /task payload from loose agent input.
+ * @param input - accepted keys: title, content, projectId, projectName,
+ * dueDate, startDate, isAllDay, priority, tags, timeZone.
+ * @param projects - current project list (for projectName resolution).
+ * @returns the payload plus any resolution error message.
+ */
+export function buildTaskPayload(
+  input: Record<string, unknown>,
+  projects: { id: string; name: string }[],
+): { payload: TickTickTaskPayload; error?: string } {
+  const payload: TickTickTaskPayload = {}
+  const title = typeof input.title === 'string' ? input.title.trim() : ''
+  if (title === '') return { payload, error: '任务标题（title）不能为空' }
+
+  payload.title = title
+  if (typeof input.content === 'string' && input.content.trim() !== '') payload.content = input.content
+
+  // Project: explicit id wins, else name lookup.
+  const projectId = typeof input.projectId === 'string' ? input.projectId.trim() : ''
+  const projectName = typeof input.projectName === 'string' ? input.projectName.trim() : ''
+  if (projectId !== '') {
+    payload.projectId = projectId
+  } else if (projectName !== '') {
+    const match = projects.find((p) => p.name.toLowerCase() === projectName.toLowerCase())
+    if (match === undefined) {
+      const names = projects.map((p) => p.name).join('、') || '（无）'
+      return { payload, error: `找不到名为「${projectName}」的清单。现有清单：${names}` }
+    }
+    payload.projectId = match.id
+  }
+
+  const dueDate = normalizeDate(typeof input.dueDate === 'string' ? input.dueDate : undefined)
+  const startDate = normalizeDate(typeof input.startDate === 'string' ? input.startDate : undefined)
+  if (dueDate !== '') payload.dueDate = dueDate
+  if (startDate !== '') payload.startDate = startDate
+
+  if (typeof input.isAllDay === 'boolean') {
+    payload.isAllDay = input.isAllDay
+  } else if (dueDate !== '' && /T00:00:00/.test(dueDate) && startDate === '') {
+    // A bare YYYY-MM-DD due date implies an all-day task.
+    payload.isAllDay = true
+  }
+
+  const priority = normalizePriority(input.priority)
+  if (priority !== undefined && priority >= 0 && priority <= 5) payload.priority = priority
+
+  if (Array.isArray(input.tags)) {
+    const tags = input.tags.map((t) => String(t).trim()).filter(Boolean)
+    if (tags.length > 0) payload.tags = tags
+  }
+
+  payload.timeZone = typeof input.timeZone === 'string' && input.timeZone.trim() !== ''
+    ? input.timeZone.trim()
+    : localTimeZone()
+
+  return { payload }
+}
+
+/** Flatten an aggregate response's task list (may be missing entirely). */
+export function tasksFromAggregate(data: { tasks?: TickTickTask[] }): TickTickTask[] {
+  return Array.isArray(data.tasks) ? data.tasks : []
+}
