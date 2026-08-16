@@ -1,5 +1,7 @@
 # dsh-ticktick
 
+> [**English**](README.md) | **中文** · 中英对照 / Bilingual
+
 DeepSeek Harness 的滴答清单（[TickTick](https://ticktick.com) / [Dida365](https://dida365.com)）双向任务同步插件，基于官方 OAuth 2.0 Open API：拉取各清单任务、创建 / 更新 / 完成 / 删除任务、一键去重同步——agent 与 Web 设置面板均可使用。
 
 ## 功能
