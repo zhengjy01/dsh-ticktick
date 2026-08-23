@@ -5,6 +5,7 @@
  */
 
 import type { TickTickTask, TickTickTaskPayload } from './api.ts'
+import { INBOX_PROJECT } from './api.ts'
 
 /** Priority aliases accepted from the agent (TickTick numeric scale 0-5). */
 export const PRIORITY_MAP: Record<string, number> = {
@@ -89,18 +90,24 @@ export function buildTaskPayload(
   payload.title = title
   if (typeof input.content === 'string' && input.content.trim() !== '') payload.content = input.content
 
-  // Project: explicit id wins, else name lookup.
+  // Project: explicit id wins, else name lookup. The Inbox is not part of
+  // GET /project, so `inbox` / `收集箱` resolves to its canonical id.
   const projectId = typeof input.projectId === 'string' ? input.projectId.trim() : ''
   const projectName = typeof input.projectName === 'string' ? input.projectName.trim() : ''
   if (projectId !== '') {
     payload.projectId = projectId
   } else if (projectName !== '') {
-    const match = projects.find((p) => p.name.toLowerCase() === projectName.toLowerCase())
-    if (match === undefined) {
-      const names = projects.map((p) => p.name).join('、') || '（无）'
-      return { payload, error: `找不到名为「${projectName}」的清单。现有清单：${names}` }
+    const lower = projectName.toLowerCase()
+    if (lower === INBOX_PROJECT.name || lower === INBOX_PROJECT.id) {
+      payload.projectId = INBOX_PROJECT.id
+    } else {
+      const match = projects.find((p) => p.name.toLowerCase() === lower)
+      if (match === undefined) {
+        const names = [...projects.map((p) => p.name), INBOX_PROJECT.name].join('、') || '（无）'
+        return { payload, error: `找不到名为「${projectName}」的清单。现有清单：${names}` }
+      }
+      payload.projectId = match.id
     }
-    payload.projectId = match.id
   }
 
   const dueDate = normalizeDate(typeof input.dueDate === 'string' ? input.dueDate : undefined)

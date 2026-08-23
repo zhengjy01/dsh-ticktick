@@ -8,11 +8,11 @@ DeepSeek Harness 的滴答清单（[TickTick](https://ticktick.com) / [Dida365](
 
 - **官方 Open API** — 基于滴答清单开放平台（`/open/v1`）的 OAuth 2.0 授权码流程，401 时自动用 refresh_token 刷新。
 - **双区域** — Dida365（国内，默认）与 TickTick（国际版）可选，设置面板或 `ticktick_config` 均可切换。
-- **拉取** — `ticktick_tasks` / `ticktick_sync` 汇总各清单未完成（或已完成）任务，按截止时间排序，带清单名。
-- **推送** — `ticktick_add` 创建单个或多个任务（标题、按 id 或名称指定清单、ISO 8601 或纯日期截止时间、优先级 0-5 或 none/low/medium/high、标签、备注）。
-- **一键同步** — `ticktick_sync` 的 `direction=pull`（按清单分组汇总）或 `direction=push`（按清单内标题去重创建，重复执行不会产生副本）。
-- **维护** — `ticktick_update`、`ticktick_complete`、`ticktick_delete`（清单 id 可省略，自动查找）。
-- **设置面板** — 设置 → TickTick：配置凭据、发起授权（弹窗 + 手动粘贴 code）、刷新令牌、快捷添加任务、就地完成今日任务。
+- **拉取** — `ticktick_tasks` / `ticktick_sync` 汇总各清单未完成（或已完成）任务，按截止时间排序，带清单名；**包含收集箱**（开放 API 的清单列表不返回收集箱，插件按 `inbox` 固定处理）。
+- **推送** — `ticktick_add` 创建单个或多个任务（标题、按 id 或名称指定清单——`inbox` / `收集箱` 都会落到收集箱、ISO 8601 或纯日期截止时间、优先级 0-5 或 none/low/medium/high、标签、备注）。
+- **一键同步** — `ticktick_sync` 的 `direction=pull`（按清单分组汇总，含收集箱）或 `direction=push`（按清单内标题去重创建，收集箱同样去重，重复执行不会产生副本）。
+- **维护** — `ticktick_update`、`ticktick_complete`、`ticktick_delete`（清单 id 可省略，自动查找，含收集箱）。
+- **设置面板** — 设置 → TickTick：配置凭据、发起授权（弹窗 + 手动粘贴 code）、刷新令牌、快捷添加任务（清单下拉置顶收集箱，已归档清单折叠在「已归档」分组）、就地完成今日任务。
 - 凭据与令牌持久化到 `~/.dsh/dsh-ticktick.json`（权限 0600）；`ticktick_status` 不回显任何密钥。
 - 系统提示中公告插件，agent 知道何时使用。
 
@@ -72,7 +72,7 @@ dsh plugin --profile web add link:/path/to/dsh-ticktick
 
 - 使用 Node 内置 `fetch`（Node 22+）与 `crypto`——零运行时依赖。
 - OAuth 回调路由仅限本机回环且校验 OAuth `state`；其余 `/api/dsh-ticktick/*` 路由仅限本机回环 + 同源。
-- 开放 API 未覆盖：智能清单筛选与定时提醒（`reminders`/`repeatFlag` 传入时会透传，但未建模为工具参数）。
+- 开放 API 未覆盖：智能清单筛选与定时提醒（`reminders`/`repeatFlag` 传入时会透传，但未建模为工具参数）。收集箱（`inbox`）也不在 `GET /project` 的清单列表里，但插件已按固定 id 处理——拉取、创建、完成、删除、同步均含收集箱。
 - Web 设置面板通过仅限回环的 `/api/dsh-ticktick` 路由族与宿主通信。
 
 ## License

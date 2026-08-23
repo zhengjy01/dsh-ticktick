@@ -239,6 +239,8 @@ await test('completed-tasks endpoint tolerates empty body and wrapped shapes', a
   const { dir } = await freshStore()
   const mock = installFetch({
     'https://api.dida365.com/open/v1/project|GET': () => json([{ id: 'p1', name: '工作' }, { id: 'p2', name: '生活' }]),
+    // The Inbox is pulled alongside the open lists (it is not in GET /project).
+    'https://api.dida365.com/open/v1/project/inbox/task/completed|GET': () => json({ tasks: [{ id: 't0', title: '收集箱已完成' }] }),
     // p1 completed: HTTP 200 with an EMPTY body (the real-world case).
     'https://api.dida365.com/open/v1/project/p1/task/completed|GET': () => ({ ok: true, status: 200, text: async () => '' }),
     // p2 completed: object wrapping a tasks array.
@@ -253,12 +255,86 @@ await test('completed-tasks endpoint tolerates empty body and wrapped shapes', a
     // API layer: empty body → [], wrapped object → extracted.
     assert.deepEqual(await api.getCompletedTasks('p1'), [])
     assert.equal((await api.getCompletedTasks('p2')).length, 1)
-    // Tool layer: completed pull across all lists must not throw.
+    // Tool layer: completed pull across all lists includes the Inbox.
     const tool = mod.ticktickTasksTool({ store, api, flow })
     const result = await tool.execute?.({ completed: true })
     assert.equal(result.ok, true)
-    assert.equal(result.tasks.length, 1)
-    assert.equal(result.tasks[0].title, '买菜')
+    assert.equal(result.tasks.length, 2)
+    assert.equal(result.tasks[0].title, '收集箱已完成')
+    assert.equal(result.tasks[0].projectName, '收集箱')
+    assert.equal(result.tasks[1].title, '买菜')
+  } finally {
+    mock.restore()
+    delete process.env.DSH_TICKTICK_CONFIG
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+await test('ticktick_lists pins the Inbox first and notes archived lists', async () => {
+  const { dir } = await freshStore()
+  const mock = installFetch({
+    'https://api.dida365.com/open/v1/project|GET': () => json([
+      { id: 'p1', name: '工作' },
+      { id: 'p2', name: '旧项目', closed: true },
+    ]),
+  })
+  try {
+    const store = new mod.TickTickStore()
+    await store.patch({ clientId: 'cid', clientSecret: 'cs' })
+    await store.save({ ...(await store.load()), accessToken: 'access-1', refreshToken: 'refresh-1' })
+    const api = new mod.TickTickApi(store)
+    const flow = new mod.OAuthFlow()
+    const tool = mod.ticktickListsTool({ store, api, flow })
+    const result = await tool.execute?.({}) ?? await tool.handler?.({})
+    assert.equal(result.ok, true)
+    assert.equal(result.lists.length, 2)
+    assert.equal(result.lists[0].id, 'inbox')
+    assert.equal(result.lists[0].name, '收集箱')
+    assert.equal(result.lists[1].id, 'p1')
+    assert.match(result.message, /含收集箱/)
+    assert.match(result.message, /1 个已归档/)
+  } finally {
+    mock.restore()
+    delete process.env.DSH_TICKTICK_CONFIG
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+await test('/api/dsh-ticktick/lists returns inbox + archivedLists', async () => {
+  const { dir } = await freshStore()
+  const mock = installFetch({
+    'https://api.dida365.com/open/v1/project|GET': () => json([
+      { id: 'p1', name: '工作' },
+      { id: 'p2', name: '旧项目', closed: true },
+    ]),
+  })
+  try {
+    const store = new mod.TickTickStore()
+    await store.patch({ clientId: 'cid', clientSecret: 'cs' })
+    await store.save({ ...(await store.load()), accessToken: 'access-1', refreshToken: 'refresh-1' })
+    const api = new mod.TickTickApi(store)
+    const flow = new mod.OAuthFlow()
+    const routes = mod.makeRoutes({ store, api, flow })
+    const listsRoute = routes.find((r) => r.path === '/api/dsh-ticktick/lists')
+    assert.notEqual(listsRoute, undefined)
+    let body
+    const res = {
+      writeHead() {},
+      end(payload) { body = JSON.parse(payload) },
+    }
+    const req = {
+      method: 'GET',
+      url: '/api/dsh-ticktick/lists',
+      socket: { remoteAddress: '127.0.0.1' },
+      headers: { host: '127.0.0.1:3080' },
+    }
+    await listsRoute.handler(req, res)
+    assert.equal(body.ok, true)
+    assert.equal(body.lists[0].id, 'inbox')
+    assert.equal(body.lists[0].name, '收集箱')
+    assert.equal(body.lists.length, 2)
+    assert.equal(body.archivedLists.length, 1)
+    assert.equal(body.archivedLists[0].name, '旧项目')
   } finally {
     mock.restore()
     delete process.env.DSH_TICKTICK_CONFIG
@@ -289,6 +365,14 @@ await test('date/priority/project-name normalization', () => {
   assert.equal(payload.timeZone !== '', true)
   const missing = buildTaskPayload({ title: 'x', projectName: '不存在' }, projects)
   assert.notEqual(missing.error, undefined)
+  // Inbox resolves by name/id even though it is absent from the project list.
+  const inboxByName = buildTaskPayload({ title: '买牛奶', projectName: '收集箱' }, projects)
+  assert.equal(inboxByName.error, undefined)
+  assert.equal(inboxByName.payload.projectId, 'inbox')
+  const inboxByEn = buildTaskPayload({ title: '买牛奶', projectName: 'inbox' }, projects)
+  assert.equal(inboxByEn.payload.projectId, 'inbox')
+  const inboxById = buildTaskPayload({ title: '买牛奶', projectId: 'inbox' }, projects)
+  assert.equal(inboxById.payload.projectId, 'inbox')
 })
 
 console.log('[tools]')
@@ -341,6 +425,7 @@ await test('ticktick_sync push dedupes by title within a list', async () => {
   const existingTasks = [{ id: 't1', title: '已存在任务', projectId: 'p1' }]
   const mock = installFetch({
     'https://api.dida365.com/open/v1/project|GET': () => json([{ id: 'p1', name: '工作' }]),
+    'https://api.dida365.com/open/v1/project/inbox/data|GET': () => json({ tasks: [] }),
     'https://api.dida365.com/open/v1/project/p1/data|GET': () => json({ tasks: existingTasks }),
     'https://api.dida365.com/open/v1/task|POST': (init) => {
       const body = JSON.parse(init.body)
@@ -383,6 +468,7 @@ await test('ticktick_sync pull groups incomplete tasks by list', async () => {
   const { dir } = await freshStore()
   const mock = installFetch({
     'https://api.dida365.com/open/v1/project|GET': () => json([{ id: 'p1', name: '工作' }, { id: 'p2', name: '生活' }]),
+    'https://api.dida365.com/open/v1/project/inbox/data|GET': () => json({ tasks: [] }),
     'https://api.dida365.com/open/v1/project/p1/data|GET': () => json({ tasks: [{ id: 't1', title: '写周报', dueDate: '2026-08-16T10:00:00+0800', priority: 3 }] }),
     'https://api.dida365.com/open/v1/project/p2/data|GET': () => json({ tasks: [{ id: 't2', title: '买菜' }] }),
   })

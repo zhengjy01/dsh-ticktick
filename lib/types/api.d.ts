@@ -32,6 +32,19 @@ export interface TickTickProject {
     kind?: string;
     permission?: string;
 }
+/**
+ * The Inbox (收集箱). TickTick's Open API omits the Inbox from `GET /project`
+ * (verified on Dida365: the project list never contains it), so every list
+ * surface derived from `getProjects()` structurally misses it. The Inbox
+ * stays addressable on every project-scoped endpoint through the canonical id
+ * `inbox` (real inbox ids are account-specific, e.g. `inbox1023746239`, but
+ * the API accepts the `inbox` alias for reads and writes alike — verified:
+ * `/project/inbox/data`, `/project/inbox/task/completed`).
+ */
+export declare const INBOX_PROJECT: Readonly<{
+    id: string;
+    name: string;
+}>;
 /** One TickTick task. */
 export interface TickTickTask {
     id: string;

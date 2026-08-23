@@ -101,6 +101,7 @@ export function TickTickSettingsPanel(): JSX.Element {
   const [redirectUri, setRedirectUri] = useState('')
   const [code, setCode] = useState('')
   const [lists, setLists] = useState<TickTickList[]>([])
+  const [archived, setArchived] = useState<TickTickList[]>([])
   const [tasks, setTasks] = useState<TickTickPanelTask[]>([])
   const [quickTitle, setQuickTitle] = useState('')
   const [quickList, setQuickList] = useState('')
@@ -128,6 +129,7 @@ export function TickTickSettingsPanel(): JSX.Element {
       const [listResult, taskResult] = await Promise.all([api.lists(), api.tasks('', false)])
       if (listResult.ok && listResult.lists !== undefined) {
         setLists(listResult.lists)
+        setArchived(listResult.archivedLists ?? [])
         if (quickList === '') setQuickList(listResult.lists[0]?.id ?? '')
       }
       if (taskResult.ok && taskResult.tasks !== undefined) setTasks(taskResult.tasks)
@@ -299,6 +301,11 @@ export function TickTickSettingsPanel(): JSX.Element {
             <select style={s.select} value={quickList} onChange={(event) => setQuickList(event.target.value)}>
               {lists.length === 0 && <option value="">（无清单）</option>}
               {lists.map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}
+              {archived.length > 0 && (
+                <optgroup label={'已归档（' + archived.length + '）'}>
+                  {archived.map((list) => <option key={list.id} value={list.id}>{list.name}</option>)}
+                </optgroup>
+              )}
             </select>
             <input
               style={s.input}

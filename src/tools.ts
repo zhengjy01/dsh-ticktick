@@ -11,7 +11,7 @@
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
 import { defineTool } from '@deepseek-ai/dsh-tools'
 import type { TickTickApi, TickTickProject, TickTickTask } from './api.ts'
-import { TickTickApiError } from './api.ts'
+import { TickTickApiError, INBOX_PROJECT } from './api.ts'
 import type { TickTickStore } from './store.ts'
 import { OAUTH_SCOPE, buildAuthorizeUrl, exchangeCode, newOAuthState, refreshTokens } from './oauth.ts'
 import { buildTaskPayload, localTimeZone, normalizePriority } from './tasks.ts'
@@ -119,19 +119,24 @@ async function fetchProjects(ctx: ToolContext): Promise<TickTickProject[]> {
 
 /**
  * Pull incomplete (or completed) tasks across all lists, annotated with
- * their list name. Returns { tasks, projectById }.
+ * their list name. Returns { tasks, projectById }. "All lists" always
+ * includes the Inbox, which GET /project omits.
  */
 async function pullTasks(
   ctx: ToolContext,
   opts: { projectId?: string; completed?: boolean; limit?: number } = {},
 ): Promise<{ tasks: Array<TickTickTask & { projectName: string }>; projects: TickTickProject[] }> {
   const projects = await fetchProjects(ctx)
-  const targets = opts.projectId !== undefined
-    ? projects.filter((p) => p.id === opts.projectId)
-    : projects
+  const open = projects.filter((p) => p.closed !== true)
+  const targets: Array<{ id: string; name: string }> = []
+  if (opts.projectId !== undefined && opts.projectId !== '') {
+    if (opts.projectId === INBOX_PROJECT.id) targets.push(INBOX_PROJECT)
+    else targets.push(...open.filter((p) => p.id === opts.projectId))
+  } else {
+    targets.push(INBOX_PROJECT, ...open)
+  }
   const tasks: Array<TickTickTask & { projectName: string }> = []
   for (const project of targets) {
-    if (project.closed === true) continue
     const raw = opts.completed === true
       ? await ctx.api.getCompletedTasks(project.id)
       : ((await ctx.api.getProjectData(project.id)).tasks ?? [])
@@ -151,8 +156,8 @@ async function pullTasks(
 /** Find a task's project by scanning list aggregates (bounded by lists). */
 async function resolveProjectId(ctx: ToolContext, taskId: string): Promise<{ projectId: string; task: TickTickTask } | null> {
   const projects = await fetchProjects(ctx)
-  for (const project of projects) {
-    if (project.closed === true) continue
+  const targets: Array<{ id: string }> = [INBOX_PROJECT, ...projects.filter((p) => p.closed !== true)]
+  for (const project of targets) {
     const data = await ctx.api.getProjectData(project.id)
     const found = (data.tasks ?? []).find((t) => t.id === taskId)
     if (found !== undefined) return { projectId: project.id, task: found }
@@ -339,11 +344,15 @@ export function ticktickListsTool(ctx: ToolContext) {
       try {
         const projects = await fetchProjects(ctx)
         const open = projects.filter((p) => p.closed !== true)
-        const lines = open.map((p) => `- ${p.name}（id: ${p.id}）`)
+        const archived = projects.filter((p) => p.closed === true)
+        // The Inbox is pinned first (it is not part of GET /project).
+        const lists = [{ id: INBOX_PROJECT.id, name: INBOX_PROJECT.name }, ...open.map((p) => ({ id: p.id, name: p.name }))]
+        const lines = lists.map((p) => `- ${p.name}（id: ${p.id}）`)
+        const archivedNote = archived.length > 0 ? `（另有 ${archived.length} 个已归档清单，未列出）` : ''
         return {
           ok: true,
-          message: '共 ' + open.length + ' 个清单：\n' + (lines.join('\n') || '（无）'),
-          lists: open.map((p) => ({ id: p.id, name: p.name })),
+          message: '共 ' + lists.length + ' 个清单，含收集箱' + archivedNote + '：\n' + (lines.join('\n') || '（无）'),
+          lists,
         }
       } catch (err) {
         return { ok: false, message: apiErrorMessage(err) }
@@ -649,13 +658,16 @@ export function ticktickSyncTool(ctx: ToolContext) {
           const list = Array.isArray(args.tasks) ? args.tasks : []
           if (list.length === 0) return { ok: false, message: 'push 模式需要 tasks 数组（至少一个任务）' }
           const projects = await fetchProjects(ctx)
-          // Existing incomplete titles per project (for dedupe).
+          // Existing incomplete titles per project (for dedupe). The Inbox is
+          // not in GET /project, so seed its pool from /project/inbox/data.
           const existingByProject = new Map<string, Set<string>>()
           for (const project of projects) {
             if (project.closed === true) continue
             const data = await ctx.api.getProjectData(project.id)
             existingByProject.set(project.id, new Set((data.tasks ?? []).map((t) => t.title.trim().toLowerCase()).filter(Boolean)))
           }
+          const inboxData = await ctx.api.getProjectData(INBOX_PROJECT.id)
+          existingByProject.set(INBOX_PROJECT.id, new Set((inboxData.tasks ?? []).map((t) => t.title.trim().toLowerCase()).filter(Boolean)))
           const created: TaskRef[] = []
           const skipped: TaskRef[] = []
           const failed: TaskFail[] = []

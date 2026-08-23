@@ -15,7 +15,6 @@
  */
 import type { Context } from '@deepseek-ai/cordis';
 import { defineTool } from '@deepseek-ai/dsh-tools';
-import { TICKTICK_API } from './routes.ts';
 /** Stable cordis plugin name. */
 export declare const name = "ticktick";
 /** Services required before the ticktick surfaces can mount. */
@@ -35,12 +34,11 @@ export interface Config {
  * @param config - plugin config from the composition row.
  */
 export declare function apply(ctx: Context, config?: Config): void;
-/** Re-export for the settings panel's route table. */
-export { TICKTICK_API };
 /** Re-exports for host consumers and the smoke tests. */
 export { TickTickStore, mask, configPath, type TickTickConfigView, type TickTickCredentials } from './store.ts';
-export { TickTickApi, TickTickApiError, type TickTickProject, type TickTickTask } from './api.ts';
-export { OAuthFlow, ticktickStatusTool, ticktickTasksTool, ticktickAddTool, ticktickSyncTool, type ToolContext } from './tools.ts';
+export { TickTickApi, TickTickApiError, INBOX_PROJECT, type TickTickProject, type TickTickTask } from './api.ts';
+export { OAuthFlow, ticktickStatusTool, ticktickListsTool, ticktickTasksTool, ticktickAddTool, ticktickSyncTool, type ToolContext } from './tools.ts';
 export { exchangeCode, refreshTokens, newOAuthState, buildAuthorizeUrl, ENDPOINTS, OAUTH_SCOPE } from './oauth.ts';
 export { buildTaskPayload, normalizeDate, normalizePriority, localTimeZone } from './tasks.ts';
+export { makeRoutes, TICKTICK_API } from './routes.ts';
 export { defineTool };

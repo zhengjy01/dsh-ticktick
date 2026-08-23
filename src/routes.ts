@@ -10,7 +10,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { TickTickStore } from './store.ts'
 import type { TickTickApi } from './api.ts'
-import { TickTickApiError } from './api.ts'
+import { TickTickApiError, INBOX_PROJECT } from './api.ts'
 import type { OAuthFlow } from './tools.ts'
 import { exchangeCode, refreshTokens } from './oauth.ts'
 import { buildTaskPayload } from './tasks.ts'
@@ -266,8 +266,17 @@ export function makeRoutes(deps: RouteContext) {
         if (!guard(req, res, 'GET')) return
         try {
           const projects: TickTickProject[] = await api.getProjects()
-          const lists = projects.filter((p) => p.closed !== true).map((p) => ({ id: p.id, name: p.name }))
-          writeJson(res, 200, { ok: true, lists })
+          // The Inbox never appears in GET /project; pin it first, then the
+          // open lists, and return archived lists separately so the panel can
+          // offer them (e.g. inside an optgroup) without spamming the default
+          // selection.
+          const open = projects.filter((p) => p.closed !== true).map((p) => ({ id: p.id, name: p.name }))
+          const archived = projects.filter((p) => p.closed === true).map((p) => ({ id: p.id, name: p.name }))
+          writeJson(res, 200, {
+            ok: true,
+            lists: [{ id: INBOX_PROJECT.id, name: INBOX_PROJECT.name }, ...open],
+            archivedLists: archived,
+          })
         } catch (err) {
           writeJson(res, 200, { ok: false, error: apiError(err), authRequired: err instanceof TickTickApiError && err.authRequired })
         }
@@ -284,10 +293,18 @@ export function makeRoutes(deps: RouteContext) {
           const completed = queryParam(req, 'completed') === 'true'
           try {
             const projects: TickTickProject[] = await api.getProjects()
-            const targets = projectId !== '' ? projects.filter((p) => p.id === projectId) : projects
+            const open = projects.filter((p) => p.closed !== true)
+            // "All lists" = Inbox + open lists; projectId=inbox targets the
+            // Inbox specifically (it is not part of GET /project).
+            const targets: Array<{ id: string; name: string }> = []
+            if (projectId !== '') {
+              if (projectId === INBOX_PROJECT.id) targets.push(INBOX_PROJECT)
+              else targets.push(...open.filter((p) => p.id === projectId))
+            } else {
+              targets.push(INBOX_PROJECT, ...open)
+            }
             const tasks = []
             for (const project of targets) {
-              if (project.closed === true) continue
               const raw = completed
                 ? await api.getCompletedTasks(project.id)
                 : ((await api.getProjectData(project.id)).tasks ?? [])
@@ -357,8 +374,9 @@ export function makeRoutes(deps: RouteContext) {
         try {
           if (projectId === '') {
             const projects: TickTickProject[] = await api.getProjects()
-            for (const project of projects) {
-              if (project.closed === true) continue
+            // Auto-find scans the Inbox too (again: absent from GET /project).
+            const targets: Array<{ id: string }> = [INBOX_PROJECT, ...projects.filter((p) => p.closed !== true)]
+            for (const project of targets) {
               const data = await api.getProjectData(project.id)
               if ((data.tasks ?? []).some((t) => t.id === taskId)) {
                 projectId = project.id

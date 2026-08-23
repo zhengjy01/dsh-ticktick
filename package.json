@@ -1,6 +1,6 @@
 {
   "name": "dsh-ticktick",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "TickTick / Dida365 (滴答清单) sync for DeepSeek Harness: official OAuth 2.0 Open API integration to pull tasks across lists, create, update, complete, delete tasks, and one-shot dedupe sync — with a web settings panel",
   "type": "module",
   "main": "lib/index.js",
