@@ -267,16 +267,12 @@ export function makeRoutes(deps: RouteContext) {
         try {
           const projects: TickTickProject[] = await api.getProjects()
           // The Inbox never appears in GET /project; pin it first, then the
-          // open lists, and return archived lists separately so the panel can
-          // offer them (e.g. inside an optgroup) without spamming the default
-          // selection.
-          const open = projects.filter((p) => p.closed !== true).map((p) => ({ id: p.id, name: p.name }))
-          const archived = projects.filter((p) => p.closed === true).map((p) => ({ id: p.id, name: p.name }))
-          writeJson(res, 200, {
-            ok: true,
-            lists: [{ id: INBOX_PROJECT.id, name: INBOX_PROJECT.name }, ...open],
-            archivedLists: archived,
-          })
+          // open lists. Archived (closed) lists are intentionally excluded.
+          const lists = [
+            { id: INBOX_PROJECT.id, name: INBOX_PROJECT.name },
+            ...projects.filter((p) => p.closed !== true).map((p) => ({ id: p.id, name: p.name })),
+          ]
+          writeJson(res, 200, { ok: true, lists })
         } catch (err) {
           writeJson(res, 200, { ok: false, error: apiError(err), authRequired: err instanceof TickTickApiError && err.authRequired })
         }

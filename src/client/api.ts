@@ -98,7 +98,7 @@ export class TickTickApi {
     return request('/api/dsh-ticktick/oauth/refresh', { method: 'POST' })
   }
 
-  async lists(): Promise<{ ok: boolean; lists?: TickTickList[]; archivedLists?: TickTickList[]; error?: string }> {
+  async lists(): Promise<{ ok: boolean; lists?: TickTickList[]; error?: string }> {
     return request('/api/dsh-ticktick/lists')
   }
 

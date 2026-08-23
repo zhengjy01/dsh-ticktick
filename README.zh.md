@@ -12,7 +12,7 @@ DeepSeek Harness 的滴答清单（[TickTick](https://ticktick.com) / [Dida365](
 - **推送** — `ticktick_add` 创建单个或多个任务（标题、按 id 或名称指定清单——`inbox` / `收集箱` 都会落到收集箱、ISO 8601 或纯日期截止时间、优先级 0-5 或 none/low/medium/high、标签、备注）。
 - **一键同步** — `ticktick_sync` 的 `direction=pull`（按清单分组汇总，含收集箱）或 `direction=push`（按清单内标题去重创建，收集箱同样去重，重复执行不会产生副本）。
 - **维护** — `ticktick_update`、`ticktick_complete`、`ticktick_delete`（清单 id 可省略，自动查找，含收集箱）。
-- **设置面板** — 设置 → TickTick：配置凭据、发起授权（弹窗 + 手动粘贴 code）、刷新令牌、快捷添加任务（清单下拉置顶收集箱，已归档清单折叠在「已归档」分组）、就地完成今日任务。
+- **设置面板** — 设置 → TickTick：配置凭据、发起授权（弹窗 + 手动粘贴 code）、刷新令牌、快捷添加任务（清单下拉置顶收集箱，已归档清单不展示）、就地完成今日任务。
 - 凭据与令牌持久化到 `~/.dsh/dsh-ticktick.json`（权限 0600）；`ticktick_status` 不回显任何密钥。
 - 系统提示中公告插件，agent 知道何时使用。
 

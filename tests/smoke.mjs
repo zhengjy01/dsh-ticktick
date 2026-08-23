@@ -270,7 +270,7 @@ await test('completed-tasks endpoint tolerates empty body and wrapped shapes', a
   }
 })
 
-await test('ticktick_lists pins the Inbox first and notes archived lists', async () => {
+await test('ticktick_lists pins the Inbox first, excludes archived lists', async () => {
   const { dir } = await freshStore()
   const mock = installFetch({
     'https://api.dida365.com/open/v1/project|GET': () => json([
@@ -291,8 +291,8 @@ await test('ticktick_lists pins the Inbox first and notes archived lists', async
     assert.equal(result.lists[0].id, 'inbox')
     assert.equal(result.lists[0].name, '收集箱')
     assert.equal(result.lists[1].id, 'p1')
+    assert.equal(result.lists.some((l) => l.id === 'p2'), false)
     assert.match(result.message, /含收集箱/)
-    assert.match(result.message, /1 个已归档/)
   } finally {
     mock.restore()
     delete process.env.DSH_TICKTICK_CONFIG
@@ -300,7 +300,7 @@ await test('ticktick_lists pins the Inbox first and notes archived lists', async
   }
 })
 
-await test('/api/dsh-ticktick/lists returns inbox + archivedLists', async () => {
+await test('/api/dsh-ticktick/lists returns inbox first, no archived lists', async () => {
   const { dir } = await freshStore()
   const mock = installFetch({
     'https://api.dida365.com/open/v1/project|GET': () => json([
@@ -333,8 +333,8 @@ await test('/api/dsh-ticktick/lists returns inbox + archivedLists', async () => 
     assert.equal(body.lists[0].id, 'inbox')
     assert.equal(body.lists[0].name, '收集箱')
     assert.equal(body.lists.length, 2)
-    assert.equal(body.archivedLists.length, 1)
-    assert.equal(body.archivedLists[0].name, '旧项目')
+    assert.equal(body.lists.some((l) => l.id === 'p2'), false)
+    assert.equal(body.archivedLists, undefined)
   } finally {
     mock.restore()
     delete process.env.DSH_TICKTICK_CONFIG

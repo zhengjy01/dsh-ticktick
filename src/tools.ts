@@ -344,14 +344,13 @@ export function ticktickListsTool(ctx: ToolContext) {
       try {
         const projects = await fetchProjects(ctx)
         const open = projects.filter((p) => p.closed !== true)
-        const archived = projects.filter((p) => p.closed === true)
-        // The Inbox is pinned first (it is not part of GET /project).
+        // The Inbox is pinned first (it is not part of GET /project);
+        // archived (closed) lists are intentionally excluded.
         const lists = [{ id: INBOX_PROJECT.id, name: INBOX_PROJECT.name }, ...open.map((p) => ({ id: p.id, name: p.name }))]
         const lines = lists.map((p) => `- ${p.name}（id: ${p.id}）`)
-        const archivedNote = archived.length > 0 ? `（另有 ${archived.length} 个已归档清单，未列出）` : ''
         return {
           ok: true,
-          message: '共 ' + lists.length + ' 个清单，含收集箱' + archivedNote + '：\n' + (lines.join('\n') || '（无）'),
+          message: '共 ' + lists.length + ' 个清单，含收集箱：\n' + (lines.join('\n') || '（无）'),
           lists,
         }
       } catch (err) {

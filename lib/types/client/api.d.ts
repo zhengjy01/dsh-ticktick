@@ -54,7 +54,6 @@ export declare class TickTickApi {
     lists(): Promise<{
         ok: boolean;
         lists?: TickTickList[];
-        archivedLists?: TickTickList[];
         error?: string;
     }>;
     tasks(projectId: string, completed: boolean): Promise<{

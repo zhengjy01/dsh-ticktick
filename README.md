@@ -12,7 +12,7 @@ Two-way task sync with [TickTick](https://ticktick.com) / [Dida365](https://dida
 - **Push** — `ticktick_add` creates one or more tasks (title, list by id or name — `inbox` / `收集箱` resolve to the Inbox, due date in ISO 8601 or bare `YYYY-MM-DD`, priority 0-5 or none/low/medium/high, tags, content).
 - **One-shot sync** — `ticktick_sync` with `direction=pull` (grouped summary) or `direction=push` (creates missing tasks, dedupes by title within a list, Inbox included — re-running never duplicates).
 - **Maintenance** — `ticktick_update`, `ticktick_complete`, `ticktick_delete` (project id optional; auto-resolved, Inbox included).
-- **Settings panel** — Settings → TickTick: configure credentials, run the authorize flow (popup + manual code paste), refresh tokens, quick-add a task (list picker shows the Inbox first and archived lists in a separate group), and complete today's tasks in place.
+- **Settings panel** — Settings → TickTick: configure credentials, run the authorize flow (popup + manual code paste), refresh tokens, quick-add a task (list picker shows the Inbox first, archived lists are excluded), and complete today's tasks in place.
 - Credentials and tokens persist to `~/.dsh/dsh-ticktick.json` with mode `0600`; `ticktick_status` never echoes secrets.
 - System-prompt announcement so agents know when to use the plugin.
 
