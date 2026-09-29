@@ -6,6 +6,7 @@
 
 import type { TickTickTask, TickTickTaskPayload } from './api.ts'
 import { INBOX_PROJECT } from './api.ts'
+import { ALLOWED_TAGS, escapeHashes, guardTags } from './sanitize.ts'
 
 /** Priority aliases accepted from the agent (TickTick numeric scale 0-5). */
 export const PRIORITY_MAP: Record<string, number> = {
@@ -82,13 +83,18 @@ export function localTimeZone(): string {
 export function buildTaskPayload(
   input: Record<string, unknown>,
   projects: { id: string; name: string }[],
-): { payload: TickTickTaskPayload; error?: string } {
+  allowedTags: readonly string[] = ALLOWED_TAGS,
+): { payload: TickTickTaskPayload; error?: string; warnings?: string[] } {
   const payload: TickTickTaskPayload = {}
-  const title = typeof input.title === 'string' ? input.title.trim() : ''
+  const warnings: string[] = []
+  // 井号归一化：任何形式的井号 → 全角 ＃ + 一个空格（否则滴答会解析成标签）。
+  const title = escapeHashes(typeof input.title === 'string' ? input.title.trim() : '').trim()
   if (title === '') return { payload, error: '任务标题（title）不能为空' }
 
   payload.title = title
-  if (typeof input.content === 'string' && input.content.trim() !== '') payload.content = input.content
+  if (typeof input.content === 'string' && input.content.trim() !== '') {
+    payload.content = escapeHashes(input.content)
+  }
 
   // Project: explicit id wins, else name lookup. The Inbox is not part of
   // GET /project, so `inbox` / `收集箱` resolves to its canonical id.
@@ -126,15 +132,19 @@ export function buildTaskPayload(
   if (priority !== undefined && priority >= 0 && priority <= 5) payload.priority = priority
 
   if (Array.isArray(input.tags)) {
-    const tags = input.tags.map((t) => String(t).trim()).filter(Boolean)
-    if (tags.length > 0) payload.tags = tags
+    // 标签硬护栏：只允许 ai（2026-09-11 规则）。其余一律丢弃并记 warning。
+    const guarded = guardTags(input.tags, allowedTags)
+    payload.tags = guarded.tags
+    if (guarded.dropped.length > 0) {
+      warnings.push('⚠️ 已丢弃非 ai 标签：' + guarded.dropped.join('、') + '（只允许 ' + allowedTags.join('、') + '）')
+    }
   }
 
   payload.timeZone = typeof input.timeZone === 'string' && input.timeZone.trim() !== ''
     ? input.timeZone.trim()
     : localTimeZone()
 
-  return { payload }
+  return warnings.length > 0 ? { payload, warnings } : { payload }
 }
 
 /** Flatten an aggregate response's task list (may be missing entirely). */

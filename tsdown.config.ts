@@ -8,7 +8,7 @@
  */
 import { clientBundle } from './shared/tsdown.client.ts'
 
-export default clientBundle('dsh-ticktick', ['src/index.ts'], {
+export default clientBundle('dsh-ticktick', ['src/index.ts', 'src/sanitize.ts'], {
   libExternal: [
     '@deepseek-ai/dsh-host-webserver',
     '@deepseek-ai/dsh-system-prompt',

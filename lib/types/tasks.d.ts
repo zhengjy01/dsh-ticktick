@@ -29,9 +29,10 @@ export declare function localTimeZone(): string;
 export declare function buildTaskPayload(input: Record<string, unknown>, projects: {
     id: string;
     name: string;
-}[]): {
+}[], allowedTags?: readonly string[]): {
     payload: TickTickTaskPayload;
     error?: string;
+    warnings?: string[];
 };
 /** Flatten an aggregate response's task list (may be missing entirely). */
 export declare function tasksFromAggregate(data: {

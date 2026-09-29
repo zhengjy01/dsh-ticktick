@@ -113,7 +113,7 @@ export declare class TickTickApi {
     getCompletedTasks(projectId: string): Promise<TickTickTask[]>;
     /** One task. */
     getTask(projectId: string, taskId: string): Promise<TickTickTask>;
-    /** Create a task (POST /task). */
+    /** Create a task (POST /task). 写入前的最后一道净化/护栏。 */
     createTask(payload: TickTickTaskPayload): Promise<TickTickTask>;
     /** Update a task (POST /task/{taskId}); the payload must carry id + projectId. */
     updateTask(payload: TickTickTaskPayload & {

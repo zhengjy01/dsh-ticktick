@@ -336,13 +336,18 @@ export function makeRoutes(deps: RouteContext) {
           }
           try {
             const projects: TickTickProject[] = await api.getProjects()
-            const { payload, error } = buildTaskPayload(body, projects)
+            const { payload, error, warnings } = buildTaskPayload(body, projects)
             if (error !== undefined) {
               writeJson(res, 200, { ok: false, error })
               return
             }
             const task = await api.createTask(payload)
-            writeJson(res, 200, { ok: true, message: '已创建任务：' + String(task.title), task: { id: task.id, title: task.title, projectId: task.projectId } })
+            writeJson(res, 200, {
+              ok: true,
+              message: '已创建任务：' + String(task.title) + ((warnings?.length ?? 0) > 0 ? '\n' + warnings!.join('\n') : ''),
+              task: { id: task.id, title: task.title, projectId: task.projectId },
+              ...(warnings !== undefined ? { warnings } : {}),
+            })
           } catch (err) {
             writeJson(res, 200, { ok: false, error: apiError(err), authRequired: err instanceof TickTickApiError && err.authRequired })
           }

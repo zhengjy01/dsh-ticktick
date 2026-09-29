@@ -445,8 +445,10 @@ export function ticktickAddTool(ctx: ToolContext) {
         const projects = await fetchProjects(ctx)
         const created: TaskRef[] = []
         const failed: TaskFail[] = []
+        const warnings: string[] = []
         for (const item of list) {
-          const { payload, error } = buildTaskPayload(item ?? {}, projects)
+          const { payload, error, warnings: itemWarnings } = buildTaskPayload(item ?? {}, projects)
+          if (itemWarnings !== undefined) warnings.push(...itemWarnings)
           if (error !== undefined) {
             failed.push({ title: titleOf(item), error })
             continue
@@ -462,7 +464,7 @@ export function ticktickAddTool(ctx: ToolContext) {
         const failLines = failed.map((f) => `- 失败 ${f.title}：${f.error}`)
         return {
           ok: failed.length === 0,
-          message: '成功创建 ' + created.length + ' 个任务' + (failed.length > 0 ? '，失败 ' + failed.length + ' 个' : '') + '：\n' + [...lines, ...failLines].join('\n'),
+          message: '成功创建 ' + created.length + ' 个任务' + (failed.length > 0 ? '，失败 ' + failed.length + ' 个' : '') + '：\n' + [...lines, ...failLines, ...warnings].join('\n'),
           created,
           failed,
         }
@@ -512,7 +514,7 @@ export function ticktickUpdateTool(ctx: ToolContext) {
           projectId = resolved.projectId
           current = resolved.task
         }
-        const { payload, error } = buildTaskPayload(args, projects)
+        const { payload, error, warnings } = buildTaskPayload(args, projects)
         if (error !== undefined) return { ok: false, message: error }
         if (current === null) {
           try {
@@ -534,7 +536,7 @@ export function ticktickUpdateTool(ctx: ToolContext) {
         if (payload.tags !== undefined) merged.tags = payload.tags
         if (payload.timeZone !== undefined) merged.timeZone = payload.timeZone
         await ctx.api.updateTask(merged as never)
-        return { ok: true, message: '已更新任务：' + String(merged.title) + '（' + taskId + '）' }
+        return { ok: true, message: '已更新任务：' + String(merged.title) + '（' + taskId + '）' + ((warnings?.length ?? 0) > 0 ? '\n' + warnings!.join('\n') : '') }
       } catch (err) {
         return { ok: false, message: apiErrorMessage(err) }
       }
@@ -670,8 +672,10 @@ export function ticktickSyncTool(ctx: ToolContext) {
           const created: TaskRef[] = []
           const skipped: TaskRef[] = []
           const failed: TaskFail[] = []
+          const warnings: string[] = []
           for (const item of list) {
-            const { payload, error } = buildTaskPayload(item ?? {}, projects)
+            const { payload, error, warnings: itemWarnings } = buildTaskPayload(item ?? {}, projects)
+            if (itemWarnings !== undefined) warnings.push(...itemWarnings)
             if (error !== undefined) {
               failed.push({ title: titleOf(item), error })
               continue
@@ -695,6 +699,7 @@ export function ticktickSyncTool(ctx: ToolContext) {
             ...created.map((c) => `- 已创建 ${c.title}（id: ${c.id}）`),
             ...skipped.map((s) => `- 已存在，跳过 ${s.title}`),
             ...failed.map((f) => `- 失败 ${f.title}：${f.error}`),
+            ...warnings,
           ]
           return {
             ok: failed.length === 0,

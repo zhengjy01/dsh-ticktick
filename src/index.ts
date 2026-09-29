@@ -114,5 +114,14 @@ export { TickTickApi, TickTickApiError, INBOX_PROJECT, type TickTickProject, typ
 export { OAuthFlow, ticktickStatusTool, ticktickListsTool, ticktickTasksTool, ticktickAddTool, ticktickSyncTool, type ToolContext } from './tools.ts'
 export { exchangeCode, refreshTokens, newOAuthState, buildAuthorizeUrl, ENDPOINTS, OAUTH_SCOPE } from './oauth.ts'
 export { buildTaskPayload, normalizeDate, normalizePriority, localTimeZone } from './tasks.ts'
+export {
+  ALLOWED_TAGS,
+  escapeHashes,
+  guardTags,
+  hasTightHash,
+  sanitizeTask,
+  type SanitizedTask,
+  type TagGuardResult,
+} from './sanitize.ts'
 export { makeRoutes, TICKTICK_API } from './routes.ts'
 export { defineTool }

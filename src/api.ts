@@ -18,9 +18,30 @@
 
 import type { TickTickCredentials, TickTickStore } from './store.ts'
 import { ENDPOINTS, refreshTokens } from './oauth.ts'
+import { escapeHashes, guardTags } from './sanitize.ts'
 
 /** Request timeout for API calls. */
 const REQUEST_TIMEOUT_MS = 20000
+
+/**
+ * 写入前最后一道净化（create/update 共用）：
+ *   1. title / content 里的任何井号 → 全角 ＃ + 一个空格（滴答会解析 `#词` 成标签）；
+ *   2. tags 只保留允许的 `ai`，其余丢弃并记日志（绝不静默写入非 ai 标签）。
+ * 上层 buildTaskPayload 已做一次并产出 warning；这里是防「绕过 builder」的兜底。
+ */
+function sanitizePayload<T extends TickTickTaskPayload>(payload: T): T {
+  const next: TickTickTaskPayload = { ...payload }
+  if (typeof next.title === 'string') next.title = escapeHashes(next.title).trim()
+  if (typeof next.content === 'string') next.content = escapeHashes(next.content)
+  if (Array.isArray(next.tags)) {
+    const guarded = guardTags(next.tags)
+    if (guarded.dropped.length > 0) {
+      console.warn('[dsh-ticktick] 已丢弃非 ai 标签（写入护栏）：' + guarded.dropped.join('、'))
+    }
+    next.tags = guarded.tags ?? []
+  }
+  return next as T
+}
 
 /** API error carrying the HTTP status and server message. */
 export class TickTickApiError extends Error {
@@ -193,14 +214,14 @@ export class TickTickApi {
     return this.request<TickTickTask>('GET', '/project/' + encodeURIComponent(projectId) + '/task/' + encodeURIComponent(taskId))
   }
 
-  /** Create a task (POST /task). */
+  /** Create a task (POST /task). 写入前的最后一道净化/护栏。 */
   async createTask(payload: TickTickTaskPayload): Promise<TickTickTask> {
-    return this.request<TickTickTask>('POST', '/task', payload)
+    return this.request<TickTickTask>('POST', '/task', sanitizePayload(payload))
   }
 
   /** Update a task (POST /task/{taskId}); the payload must carry id + projectId. */
   async updateTask(payload: TickTickTaskPayload & { id: string }): Promise<TickTickTask> {
-    return this.request<TickTickTask>('POST', '/task/' + encodeURIComponent(payload.id), payload)
+    return this.request<TickTickTask>('POST', '/task/' + encodeURIComponent(payload.id), sanitizePayload(payload))
   }
 
   /** Complete a task. */
